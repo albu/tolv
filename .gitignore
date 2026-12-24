@@ -1,0 +1,32 @@
+# Android / Gradle build outputs & local config
+.gradle/
+build/
+app/build/
+bin/
+gen/
+local.properties
+*.apk
+*.aab
+*.dex
+*.class
+*.zip
+
+# Signing keys & certificates
+debug.keystore
+keystore.properties
+*.keystore
+*.jks
+
+# Local databases & personal telemetry
+*.db
+*.sqlite
+*.sqlite3
+*_screen_*.png
+reference/
+private_docs/
+
+# OS / IDE
+.DS_Store
+.idea/
+*.iml
+*.log

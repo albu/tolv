@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Scale Glass Platform -->
+    <path
+        android:fillColor="#1E293B"
+        android:strokeColor="#334155"
+        android:strokeWidth="1.6"
+        android:pathData="M40,43 h28 a7,7 0 0,1 7,7 v22 a7,7 0 0,1 -7,7 h-28 a7,7 0 0,1 -7,-7 v-22 a7,7 0 0,1 7,-7 z" />
+
+    <!-- Top Digital LED Display -->
+    <path
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:pathData="M49,47 L59,47" />
+
+    <!-- 4 Bioimpedance Stainless Steel Conductor Electrodes -->
+    <path
+        android:fillColor="#0EA5E9"
+        android:pathData="M41,53.5 A3.2,3.2 0 1,1 40.99,53.5" />
+    <path
+        android:fillColor="#0EA5E9"
+        android:pathData="M67,53.5 A3.2,3.2 0 1,1 66.99,53.5" />
+    <path
+        android:fillColor="#0EA5E9"
+        android:pathData="M41,71.5 A3.2,3.2 0 1,1 40.99,71.5" />
+    <path
+        android:fillColor="#0EA5E9"
+        android:pathData="M67,71.5 A3.2,3.2 0 1,1 66.99,71.5" />
+
+    <!-- Center Conductor Core -->
+    <path
+        android:fillColor="#64748B"
+        android:pathData="M54,62.5 A1.5,1.5 0 1,1 53.99,62.5" />
+
+    <!-- Lead-I ECG Cardiac Rhythm Waveform -->
+    <path
+        android:strokeColor="#10B981"
+        android:strokeWidth="3.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M24,61 L34,61 Q37,58 40,61 L45,61 L47,65 L52,28 L56,70 L60,61 L64,61 Q68,56 72,61 L84,61" />
+
+    <!-- R-Wave Apex Pulse Glow -->
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M52,26.5 A2.2,2.2 0 1,1 51.99,26.5" />
+
+</vector>

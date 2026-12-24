@@ -1,0 +1,80 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Validate signing secrets and decode keystore
+        env:
+          TOLV_KEYSTORE_BASE64: ${{ secrets.TOLV_KEYSTORE_BASE64 }}
+          TOLV_KEYSTORE_PASSWORD: ${{ secrets.TOLV_KEYSTORE_PASSWORD }}
+          TOLV_KEY_ALIAS: ${{ secrets.TOLV_KEY_ALIAS }}
+          TOLV_KEY_PASSWORD: ${{ secrets.TOLV_KEY_PASSWORD }}
+        run: |
+          missing=()
+          [ -z "${TOLV_KEYSTORE_BASE64}" ] && missing+=("TOLV_KEYSTORE_BASE64")
+          [ -z "${TOLV_KEYSTORE_PASSWORD}" ] && missing+=("TOLV_KEYSTORE_PASSWORD")
+          [ -z "${TOLV_KEY_ALIAS}" ] && missing+=("TOLV_KEY_ALIAS")
+          [ -z "${TOLV_KEY_PASSWORD}" ] && missing+=("TOLV_KEY_PASSWORD")
+
+          if [ "${#missing[@]}" -ne 0 ]; then
+            echo "::error::Missing required GitHub Actions secrets: ${missing[*]}"
+            echo "Add them under Settings -> Secrets and variables -> Actions before publishing a release tag."
+            exit 1
+          fi
+
+          KEYSTORE_PATH="${RUNNER_TEMP}/tolv-release.jks"
+          printf '%s' "${TOLV_KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 --decode > "${KEYSTORE_PATH}"
+          echo "TOLV_KEYSTORE_PATH=${KEYSTORE_PATH}" >> "${GITHUB_ENV}"
+
+      - name: Run unit tests and build signed release APK
+        env:
+          TOLV_KEYSTORE_PASSWORD: ${{ secrets.TOLV_KEYSTORE_PASSWORD }}
+          TOLV_KEY_ALIAS: ${{ secrets.TOLV_KEY_ALIAS }}
+          TOLV_KEY_PASSWORD: ${{ secrets.TOLV_KEY_PASSWORD }}
+        run: ./gradlew testDebugUnitTest assembleRelease
+
+      - name: Package APK, verify signature, and compute SHA-256
+        run: |
+          APK_NAME="tolv-${GITHUB_REF_NAME}.apk"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/${APK_NAME}"
+
+          BUILD_TOOLS_DIR="$(ls -1d "${ANDROID_HOME}/build-tools/"* | sort -V | tail -n 1)"
+          "${BUILD_TOOLS_DIR}/apksigner" verify --verbose "dist/${APK_NAME}"
+
+          (cd dist && sha256sum "${APK_NAME}" > "${APK_NAME}.sha256")
+          cat "dist/${APK_NAME}.sha256"
+
+      - name: Publish GitHub Release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/tolv-${{ github.ref_name }}.apk
+            dist/tolv-${{ github.ref_name }}.apk.sha256
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/tolv-release.jks"
