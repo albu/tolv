@@ -1367,12 +1367,13 @@ private fun RoutineDetailScreen(
                             val isHorizontalMedia = hasMedia && mediaRatio != null && mediaRatio >= 1.15f
                             val isPortraitMedia = hasMedia && mediaRatio != null && mediaRatio < 0.85f
 
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = if (isPortraitMedia) Alignment.Top else Alignment.CenterVertically
-                                ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
                                     val (thumbMod, targetPx) = when {
                                         isPortraitMedia -> Modifier.width(72.dp).height(124.dp) to 320
                                         isHorizontalMedia -> Modifier.width(72.dp).height(44.dp) to 256
@@ -1409,7 +1410,7 @@ private fun RoutineDetailScreen(
                                                 modifier = Modifier.padding(top = 2.dp)
                                             )
                                         }
-                                        if (isPortraitMedia && !cue.isNullOrBlank()) {
+                                        if (!cue.isNullOrBlank()) {
                                             Text(
                                                 text = cue,
                                                 fontSize = 12.sp,
@@ -1469,17 +1470,6 @@ private fun RoutineDetailScreen(
                                         }
                                     }
                                 }
-
-                                if (!isPortraitMedia && !cue.isNullOrBlank()) {
-                                    Text(
-                                        text = cue,
-                                        fontSize = 12.sp,
-                                        color = TextSub,
-                                        lineHeight = 17.sp,
-                                        modifier = Modifier.padding(top = 8.dp)
-                                    )
-                                }
-                            }
                         }
                     }
                 }

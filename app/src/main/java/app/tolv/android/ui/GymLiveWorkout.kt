@@ -869,13 +869,13 @@ private fun LiveExerciseCard(
     TolvCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = if (isPortraitMedia) Alignment.Top else Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 modifier = Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = if (isPortraitMedia) Alignment.Top else Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
                 val (thumbMod, targetPx) = when {
                     isPortraitMedia -> Modifier.width(68.dp).height(116.dp) to 320
@@ -910,7 +910,7 @@ private fun LiveExerciseCard(
                         color = AccentBlue,
                         fontWeight = FontWeight.SemiBold
                     )
-                    if (isPortraitMedia && !effectiveNote.isNullOrBlank()) {
+                    if (!effectiveNote.isNullOrBlank()) {
                         Text(
                             text = effectiveNote,
                             fontSize = 11.sp,
@@ -972,16 +972,6 @@ private fun LiveExerciseCard(
                     )
                 }
             }
-        }
-
-        if (!isPortraitMedia && !effectiveNote.isNullOrBlank()) {
-            Text(
-                text = effectiveNote,
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
-                color = TextSub,
-                modifier = Modifier.padding(top = 6.dp)
-            )
         }
 
         Spacer(modifier = Modifier.height(10.dp))
