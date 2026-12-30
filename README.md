@@ -38,10 +38,10 @@ Paste this straight into **Workouts → Import** (or copy the built-in template 
 ```text
 === ROUTINE: Upper Push ===
 Notes: Focus on controlled reps
-- Elliptical Warm-Up | 1x5m | Light pace to warm up joints
-- Barbell Bench Press | 4x6-8 | 80kg | Retract scapulae, lower to mid-chest, pause 1s, drive up
-- Push-Ups | 3x15 | bw | Brace core, elbows at 45°, chest to floor
-- Pull-Ups | 3x8 | bw | Full hang, pull chest to bar // Lat Pulldown | 3x10 | 60kg | Slight lean back, drive elbows to ribs
+- Elliptical Warm-Up | 1x5m | Stand upright holding moving handles; stride at an easy pace to warm up shoulders and hips.
+- Barbell Bench Press | 4x6-8 | 80kg | Lie flat on bench with feet planted and shoulder blades pinched back; lower bar slowly to mid-chest, pause 1s, then press straight back up.
+- Push-Ups | 3x15 | bw | Start in high plank with hands just outside shoulders and body straight; bend elbows at 45 degrees to lower chest near floor, then push back to full lockout.
+- Pull-Ups | 3x8 | bw | Hang from bar with overhand shoulder-width grip and straight arms; drive elbows down to pull chest toward bar, then lower slowly to full hang. // Lat Pulldown | 3x10 | 60kg | Sit tall with thighs locked under pads and wide overhand grip; lean back slightly, pull bar smoothly to upper chest, then control arms back overhead.
 ```
 
 Supports weighted lifts (`4x6-8 @ 80kg`), bodyweight reps (`bw`), timed holds/cardio (`1x5m`, `3x45s`), weighted holds (`3x40s @ 32kg`), and alternating/rotating slots (`//`) that automatically rotate between workouts.

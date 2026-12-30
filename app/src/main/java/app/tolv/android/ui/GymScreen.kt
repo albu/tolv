@@ -572,12 +572,24 @@ fun GymScreen(
         }
 
         mediaEditRequest?.let { (exName, routineCues) ->
-            val existing = exerciseMediaByNormName[exName.trim().lowercase()]
+            val norm = exName.trim().lowercase()
+            val existing = exerciseMediaByNormName[norm]
+            val inferredTrackingMode = routines
+                .flatMap { it.exercises }
+                .flatMap { it.allOptions() }
+                .firstOrNull { it.name.trim().lowercase() == norm }
+                ?.trackingMode
+                ?: completedWorkouts
+                    .flatMap { it.exercises }
+                    .firstOrNull { it.name.trim().lowercase() == norm }
+                    ?.trackingMode
             ExerciseMediaDialog(
                 exerciseName = exName,
                 existingExercise = existing,
                 routineCues = routineCues,
                 defaultPresenterSex = defaultPresenterSex,
+                isTimed = inferredTrackingMode?.isTimed,
+                usesWeight = inferredTrackingMode?.usesWeight,
                 onDismiss = { mediaEditRequest = null },
                 onSave = { existingId, name, mediaPath, mediaMime, notes ->
                     onUpsertCustomExercise(existingId, name, mediaPath, mediaMime, notes)
@@ -1350,19 +1362,28 @@ private fun RoutineDetailScreen(
                                     )
                                 }
                         ) {
+                            val hasMedia = !customEx?.mediaPath.isNullOrBlank()
+                            val mediaRatio = rememberMediaAspectRatio(customEx?.mediaPath)
+                            val isHorizontalMedia = hasMedia && mediaRatio != null && mediaRatio >= 1.15f
+                            val isPortraitMedia = hasMedia && mediaRatio != null && mediaRatio < 0.85f
+
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.Top
+                                    verticalAlignment = if (isPortraitMedia) Alignment.Top else Alignment.CenterVertically
                                 ) {
+                                    val (thumbMod, targetPx) = when {
+                                        isPortraitMedia -> Modifier.width(72.dp).height(124.dp) to 320
+                                        isHorizontalMedia -> Modifier.width(72.dp).height(44.dp) to 256
+                                        hasMedia -> Modifier.width(72.dp).height(72.dp) to 256
+                                        else -> Modifier.width(72.dp).height(48.dp) to 256
+                                    }
                                     ExerciseMediaBox(
                                         mediaPath = customEx?.mediaPath,
                                         contentDescription = activeOpt.name,
-                                        maxTargetPx = 256,
-                                        modifier = Modifier
-                                            .width(72.dp)
-                                            .height(48.dp)
+                                        maxTargetPx = targetPx,
+                                        modifier = thumbMod
                                     )
 
                                     Column(modifier = Modifier.weight(1f)) {
@@ -1388,7 +1409,7 @@ private fun RoutineDetailScreen(
                                                 modifier = Modifier.padding(top = 2.dp)
                                             )
                                         }
-                                        if (!cue.isNullOrBlank()) {
+                                        if (isPortraitMedia && !cue.isNullOrBlank()) {
                                             Text(
                                                 text = cue,
                                                 fontSize = 12.sp,
@@ -1447,6 +1468,16 @@ private fun RoutineDetailScreen(
                                             }
                                         }
                                     }
+                                }
+
+                                if (!isPortraitMedia && !cue.isNullOrBlank()) {
+                                    Text(
+                                        text = cue,
+                                        fontSize = 12.sp,
+                                        color = TextSub,
+                                        lineHeight = 17.sp,
+                                        modifier = Modifier.padding(top = 8.dp)
+                                    )
                                 }
                             }
                         }

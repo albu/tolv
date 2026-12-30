@@ -17,10 +17,10 @@ object GeminiTextSync {
     val FORMAT_TEMPLATE = """
         === ROUTINE: Upper Push ===
         Notes: Focus on controlled reps
-        - Elliptical Warm-Up | 1x5m | Light pace to warm up joints
-        - Barbell Bench Press | 4x6-8 | 80kg | Retract scapulae, lower to mid-chest, pause 1s, drive up
-        - Push-Ups | 3x15 | bw | Brace core, elbows at 45°, chest to floor
-        - Pull-Ups | 3x8 | bw | Full hang, pull chest to bar // Lat Pulldown | 3x10 | 60kg | Slight lean back, drive elbows to ribs
+        - Elliptical Warm-Up | 1x5m | Stand upright holding moving handles; stride at an easy pace to warm up shoulders and hips.
+        - Barbell Bench Press | 4x6-8 | 80kg | Lie flat on bench with feet planted and shoulder blades pinched back; lower bar slowly to mid-chest, pause 1s, then press straight back up.
+        - Push-Ups | 3x15 | bw | Start in high plank with hands just outside shoulders and body straight; bend elbows at 45 degrees to lower chest near floor, then push back to full lockout.
+        - Pull-Ups | 3x8 | bw | Hang from bar with overhand shoulder-width grip and straight arms; drive elbows down to pull chest toward bar, then lower slowly to full hang. // Lat Pulldown | 3x10 | 60kg | Sit tall with thighs locked under pads and wide overhand grip; lean back slightly, pull bar smoothly to upper chest, then control arms back overhead.
     """.trimIndent()
 
     private val DATE_FMT: DateTimeFormatter =
@@ -154,7 +154,7 @@ object GeminiTextSync {
         appendLine("IMPORTANT: Reply with the routine(s) in this exact plain-text format so I can paste and import directly into my tracker:")
         appendLine(FORMAT_TEMPLATE)
         appendLine()
-        append("Use kg for weights (if mentioned) and seconds for rest (e.g. rest 90s). Keep notes short.")
+        append("Use kg for weights (if mentioned) and seconds for rest (e.g. rest 90s). For each exercise's last field (no pipes): Setup — ONE fixed starting posture on gym equipment/surfaces (flat weight bench, rack upright, gym wall, exercise mat; never home furniture like a table, chair, or bed, and no 'or' choices). Movement — 1–2 plain visual sentences describing only visible posture and physical motion from start to finish (omit benefits or anatomy filler).")
     }.trim()
 
     fun buildProgressExportText(
@@ -238,59 +238,84 @@ object GeminiTextSync {
         appendLine(FORMAT_TEMPLATE)
         appendLine()
         appendLine("Supported exercise types (one exercise per line starting with '- ', pipe-separated as shown above):")
-        appendLine("Weighted reps: Name, SetsxReps (e.g. 4x6-8 or 3x10), optional planned weight in kg (omit if unknown), short how-to form cue")
-        appendLine("Bodyweight reps: Name, SetsxReps, literal 'bw' field (required so kg column is hidden), short how-to form cue")
-        appendLine("Timed (cardio, warm-ups, planks, hangs, holds): Name, SetsxDuration using a SINGLE duration with 'm' or 's' (e.g. 1x5m, 3x60s — avoid ranges like 300-420s), short how-to form cue")
-        appendLine("Weighted timed (carries, weighted holds): Name, SetsxDuration (e.g. 3x40s), weight in kg (e.g. 32kg), short how-to form cue")
+        appendLine("Weighted reps: Name, SetsxReps (e.g. 4x6-8 or 3x10), optional planned weight in kg (omit if unknown), clear visual form description")
+        appendLine("Bodyweight reps: Name, SetsxReps, literal 'bw' field (required so kg column is hidden), clear visual form description")
+        appendLine("Timed (cardio, warm-ups, planks, stretches, holds): Name, SetsxDuration using a SINGLE duration with 'm' or 's' (e.g. 1x5m, 3x60s — avoid ranges like 300-420s), clear visual form description")
+        appendLine("Weighted timed (carries, weighted holds): Name, SetsxDuration (e.g. 3x40s), weight in kg (e.g. 32kg), clear visual form description")
         appendLine("Rotating slot (alternates every other session): put all options on ONE line separated by // (each option uses its own type above)")
-        append("Formatting rules: always put a concise how-to form cue in the last field (keep 'each leg' or 'each side' here; no pipes inside cues); omit rest intervals; plain text only (no markdown tables); keep the exact === ROUTINE: ... === header when updating an existing routine.")
+        appendLine("Cue rules (last field — used for live form guidance and demo GIFs):")
+        appendLine("Setup: commit to ONE fixed starting posture and gym surface/equipment (flat weight bench, rack upright, gym wall, exercise mat — never home furniture like a table, chair, or bed, and no 'or' choices).")
+        appendLine("Movement: write 1–2 plain visual sentences describing only visible posture and physical motion from start to finish (include 'each side' if unilateral; omit benefits or anatomy filler).")
+        append("Format: plain text only (no markdown tables, no pipes inside cues, omit rest intervals); keep === ROUTINE: ... === when updating an existing routine.")
     }.trim()
 
     fun buildExerciseGifPrompt(
         exerciseName: String,
         cues: String? = null,
         cameraAngle: GifCameraAngle? = null,
-        presenterSex: GifPresenterSex? = null
+        presenterSex: GifPresenterSex? = null,
+        isTimed: Boolean? = null,
+        usesWeight: Boolean? = null
     ): String = buildString {
-        val cleanName = exerciseName.trim().ifEmpty { "Gym Exercise" }
+        val cleanName = stripMarkdown(exerciseName).ifEmpty { "Gym Exercise" }
         val cleanCues = cues
             ?.let { stripMarkdown(it) }
             ?.replace(BARE_URL_RE, "")
             ?.replace(MULTI_SPACE_RE, " ")
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
-        val isStretchOrHold = STRETCH_OR_HOLD_RE.containsMatchIn("$cleanName ${cleanCues.orEmpty()}")
+        val combined = "$cleanName ${cleanCues.orEmpty()}"
+        val isDynamicMobility = DYNAMIC_MOBILITY_RE.containsMatchIn(combined)
+        val isIsometric = ISOMETRIC_RE.containsMatchIn(combined) && !isDynamicMobility
+        val isCircular = CIRCULAR_RE.containsMatchIn(combined)
+        val isStaticHold = (isTimed != false) && STRETCH_OR_HOLD_RE.containsMatchIn(combined) && !isDynamicMobility
+        val isUnilateral = UNILATERAL_RE.containsMatchIn(combined)
+        val isHorizontal = HORIZONTAL_EXERCISE_RE.containsMatchIn(combined)
+        val isVertical = !isHorizontal && STANDING_EXERCISE_RE.containsMatchIn(combined)
+        val isSideToWall = SIDE_TO_WALL_RE.containsMatchIn(combined)
+        val hasWeightEquipment = usesWeight == true || WEIGHT_EQUIPMENT_RE.containsMatchIn(combined)
+        val hasNonWeightProp = NON_WEIGHT_PROP_RE.containsMatchIn(combined)
         val presenterSubject = when (presenterSex) {
             GifPresenterSex.MALE -> "an athletic man"
             GifPresenterSex.FEMALE -> "an athletic woman"
             null -> "an athletic person"
         }
-        val cameraAngleLine = when (cameraAngle) {
-            GifCameraAngle.SIDE -> "- Static full-body side-profile camera angle (strict 90-degree side view to clearly show spine and joint alignment) with headroom above the head and space below the feet."
-            GifCameraAngle.FRONT -> "- Static full-body front-facing camera angle (straight-on front view to clearly show stance and symmetry) with headroom above the head and space below the feet."
-            null -> "- Static full-body camera angle (best side or 3/4 view for the movement) with headroom above the head and space below the feet."
+        val cameraView = when (cameraAngle) {
+            GifCameraAngle.SIDE -> "90-degree side view"
+            GifCameraAngle.FRONT -> "straight-on front view"
+            null -> if (isSideToWall) "front 3/4 view" else "side or 3/4 view"
         }
-        appendLine("Generate a seamless looping animated GIF (16:9, ~3 seconds) showing $presenterSubject performing: $cleanName in a modern gym.")
-        appendLine()
-        appendLine("Style & Camera:")
-        appendLine("- Realistic gym photography, soft natural gym lighting, cleanly blurred modern gym background, dark charcoal athletic clothing and sneakers.")
-        appendLine(cameraAngleLine)
-        appendLine("- No camera movement, no cuts, no zoom, no text, no labels, no arrows, no watermarks.")
-        appendLine()
-        appendLine("Setup & Form Details:")
-        if (cleanCues != null) {
-            appendLine("- $cleanCues")
+
+        if (isVertical) {
+            appendLine("Seamless 3-second looping vertical animated GIF (9:16) of $presenterSubject in dark athletic wear in a modern gym demonstrating $cleanName.")
         } else {
-            appendLine("- Textbook joint alignment, controlled tempo, and balanced athletic posture.")
+            appendLine("Seamless 3-second looping widescreen animated GIF (16:9) of $presenterSubject in dark athletic wear in a modern gym demonstrating $cleanName.")
         }
-        appendLine("- Keep all equipment placement consistent throughout (only hold weights in the hands if the exercise calls for it).")
         appendLine()
-        if (isStretchOrHold) {
-            appendLine("Motion (smooth, controlled hold that loops cleanly):")
-            appendLine("- Start near the setup posture, smoothly ease deeper into the target stretch or isometric hold, pause steadily with calm posture and clean joint alignment, then ease back slightly to the exact starting posture so the loop connects seamlessly.")
+        val cueSentence = if (cleanCues != null) {
+            val normalized = if (cleanCues.endsWith(".") || cleanCues.endsWith("!") || cleanCues.endsWith("?")) cleanCues else "$cleanCues."
+            when {
+                hasWeightEquipment -> "$normalized Keep equipment exactly where described."
+                hasNonWeightProp -> normalized
+                else -> "$normalized Bare, empty hands."
+            }
         } else {
-            appendLine("Motion (1 smooth, controlled repetition that loops cleanly):")
-            appendLine("- Start in the setup position, move smoothly through the full range of motion to peak contraction, pause briefly and steadily at the peak, then return smoothly to the exact starting posture so the loop connects seamlessly.")
+            val base = "Standard textbook starting posture, equipment setup, and full controlled range of motion for $cleanName."
+            if (!hasWeightEquipment && !hasNonWeightProp) "$base Bare, empty hands." else base
+        }
+        appendLine(cueSentence)
+        appendLine()
+        val unilateralHint = if (isUnilateral) " Demonstrate one side clearly." else ""
+        when {
+            isIsometric -> appendLine("Hold this exact position steadily for 3 seconds with calm breathing.$unilateralHint")
+            isCircular -> appendLine("Keep the motion smooth and continuous for 2 full loops back to the start.$unilateralHint")
+            isStaticHold -> appendLine("Ease smoothly into the stretch, pause briefly, and return gently to the start for a seamless loop.$unilateralHint")
+            else -> appendLine("Perform 1 slow, controlled full repetition and return smoothly to the starting position for a seamless loop.$unilateralHint")
+        }
+        if (isVertical) {
+            append("Static tripod camera, vertical 9:16 portrait shot filling the entire frame edge to edge, full-body $cameraView with headroom above head and floor space below feet, continuous modern gym background, natural gym lighting, realistic footage, no text.")
+        } else {
+            append("Static tripod camera, wide horizontal 16:9 widescreen shot filling the entire frame edge to edge, full-body $cameraView with headroom above head and floor space below feet, continuous modern gym background across the full width, natural gym lighting, realistic footage, no text.")
         }
     }.trim()
 
@@ -828,7 +853,8 @@ object GeminiTextSync {
 
     fun buildRoutineEditCopyText(routine: GymRoutine): String = buildString {
         appendLine("Here is my current routine. Reply with the full updated routine in this exact plain-text format (keep === ROUTINE: ... === to update in-place, plain text only, no markdown tables, omit rest intervals):")
-        appendLine("Weighted reps: SetsxReps + optional kg (e.g. 4x6-8, 80kg). Bodyweight: include literal 'bw'. Timed (cardio/holds): SINGLE duration with 'm' or 's' (e.g. 1x5m, 3x60s — avoid ranges). Weighted timed: SetsxDuration + kg. Rotating options: ONE line separated by //. Always keep a concise how-to form cue in the last field (no pipes inside cues).")
+        appendLine("Weighted reps: SetsxReps + optional kg (e.g. 4x6-8, 80kg). Bodyweight: include literal 'bw'. Timed (cardio/holds): SINGLE duration with 'm' or 's' (e.g. 1x5m, 3x60s — avoid ranges). Weighted timed: SetsxDuration + kg. Rotating options: ONE line separated by //.")
+        appendLine("Setup: commit to ONE fixed starting posture and gym surface/equipment (flat weight bench, rack upright, gym wall, exercise mat — never home furniture like a table, chair, or bed, and no 'or' choices). Movement: write 1–2 plain visual sentences describing only visible posture and physical motion (no benefits/anatomy filler; no pipes inside cues).")
         appendLine()
         append(formatSingleRoutineBlock(routine))
     }.trim()
@@ -886,6 +912,10 @@ object GeminiTextSync {
     private val NOTES_LINE_RE = Regex("""^(?:Notes?|Description)\s*:\s*(.+)$""", RegexOption.IGNORE_CASE)
     private val BULLET_PREFIX_RE = Regex("""^(?:[-*•]+|\d+[.)])\s+(.+)$""")
     private val CODE_FENCE_RE = Regex("""^```.*$""")
+    private val CONTINUATION_STOP_RE = Regex(
+        """^(?:Supported exercise types|Cue rules|Formatting rules|Setup:|Movement:|Format:|Weighted reps:|Bodyweight reps:|Timed\b|Weighted timed:|Rotating slot|Notes?:|Tip:|Let me know|Hope this helps)""",
+        RegexOption.IGNORE_CASE
+    )
     private val BW_SEGMENT_RE = Regex("""^(?:bw|body\s*weight|unweighted)$""", RegexOption.IGNORE_CASE)
     private val BW_INLINE_RE = Regex("""\b(?:bw|body\s*weight)\b""", RegexOption.IGNORE_CASE)
     private val WEIGHTED_SEGMENT_RE = Regex("""^(?:weighted|kg|load|loaded)$""", RegexOption.IGNORE_CASE)
@@ -940,34 +970,52 @@ object GeminiTextSync {
     fun parseRoutinesText(raw: String): List<ParsedRoutine> {
         if (raw.isBlank()) return emptyList()
 
-        val lines = raw.lines()
-            .map { it.trim() }
-            .filterNot { CODE_FENCE_RE.matches(it) }
+        val rawLines = raw.lines().map { it.trim() }
 
         val drafts = mutableListOf<MutableRoutineDraft>()
         var current: MutableRoutineDraft? = null
+        var pendingExercise: StringBuilder? = null
 
-        for (line in lines) {
-            if (line.isEmpty()) continue
+        fun flushPendingExercise() {
+            val pending = pendingExercise ?: return
+            pendingExercise = null
+            val content = pending.toString().trim()
+            if (content.isEmpty()) return
+            val parsedEx = parseExerciseContent(content)
+            if (parsedEx != null) {
+                if (current == null) {
+                    current = MutableRoutineDraft(name = "Imported Routine", explicitHeader = false)
+                    drafts.add(current!!)
+                }
+                current!!.exercises.add(parsedEx)
+            }
+        }
+
+        for (line in rawLines) {
+            if (line.isEmpty() || CODE_FENCE_RE.matches(line)) {
+                flushPendingExercise()
+                continue
+            }
 
             val headerMatch = matchRoutineHeader(line)
             if (headerMatch != null) {
+                flushPendingExercise()
                 current = MutableRoutineDraft(
                     name = headerMatch.first,
                     explicitHeader = headerMatch.second
                 )
-                drafts.add(current)
+                drafts.add(current!!)
                 continue
             }
 
             val notesMatch = NOTES_LINE_RE.matchEntire(line)
-            if (notesMatch != null && current != null && current.exercises.isEmpty()) {
+            if (notesMatch != null && current != null && current!!.exercises.isEmpty() && pendingExercise == null) {
                 val noteVal = stripMarkdown(notesMatch.groupValues[1]).trim()
                 if (noteVal.isNotEmpty()) {
-                    current.description = if (current.description == null) {
+                    current!!.description = if (current!!.description == null) {
                         noteVal
                     } else {
-                        "${current.description}; $noteVal"
+                        "${current!!.description}; $noteVal"
                     }
                 }
                 continue
@@ -975,30 +1023,37 @@ object GeminiTextSync {
 
             val bulletMatch = BULLET_PREFIX_RE.matchEntire(line)
             if (bulletMatch != null) {
-                val content = bulletMatch.groupValues[1].trim()
-                val parsedEx = parseExerciseContent(content)
-                if (parsedEx != null) {
-                    if (current == null) {
-                        current = MutableRoutineDraft(name = "Imported Routine", explicitHeader = false)
-                        drafts.add(current)
-                    }
-                    current.exercises.add(parsedEx)
+                flushPendingExercise()
+                pendingExercise = StringBuilder(bulletMatch.groupValues[1].trim())
+                continue
+            }
+
+            if (line.startsWith("//")) {
+                if (pendingExercise != null) {
+                    pendingExercise!!.append(' ').append(line)
                 }
                 continue
             }
 
             // Also support pipe-delimited exercise line even without leading bullet
             if (line.contains("|")) {
-                val parsedEx = parseExerciseContent(line)
-                if (parsedEx != null) {
-                    if (current == null) {
-                        current = MutableRoutineDraft(name = "Imported Routine", explicitHeader = false)
-                        drafts.add(current)
-                    }
-                    current.exercises.add(parsedEx)
+                if (parseExerciseContent(line) != null) {
+                    flushPendingExercise()
+                    pendingExercise = StringBuilder(line)
+                } else if (pendingExercise != null && !CONTINUATION_STOP_RE.containsMatchIn(line)) {
+                    pendingExercise!!.append(' ').append(line)
                 }
+                continue
+            }
+
+            if (pendingExercise != null && !CONTINUATION_STOP_RE.containsMatchIn(line)) {
+                pendingExercise!!.append(' ').append(line)
+            } else {
+                flushPendingExercise()
             }
         }
+
+        flushPendingExercise()
 
         return drafts
             .filter { it.exercises.isNotEmpty() }
@@ -1036,10 +1091,30 @@ object GeminiTextSync {
 
     private val ROTATION_SPLIT_RE = Regex("""\s*(?<!:)//\s*""")
     private val MD_TIMESTAMP_LINK_RE = Regex("""\[\[?\d{1,2}:\d{2}(?::\d{2})?\]\([^)]+\)\]?""")
+    private val BARE_TIMESTAMP_RE = Regex("""\[\d{1,2}:\d{2}(?::\d{2})?\]""")
+    private val ZERO_WIDTH_RE = Regex("""[\u200B-\u200D\uFEFF]""")
     private val MD_LINK_RE = Regex("""\[([^\]]+)\]\(https?://[^)]+\)""")
     private val BARE_URL_RE = Regex("""https?://\S+""")
     private val MULTI_SPACE_RE = Regex("""\s{2,}""")
     private val STRETCH_OR_HOLD_RE = Regex("""\b(stretch|hold|dead\s+hang|isometric|static)\b""", RegexOption.IGNORE_CASE)
+    private val ISOMETRIC_RE = Regex("""\b(isometric|no\s+movement|retraction\s+holds?)\b""", RegexOption.IGNORE_CASE)
+    private val CIRCULAR_RE = Regex("""\b(circles?|pendulum\s+swings?)\b""", RegexOption.IGNORE_CASE)
+    private val DYNAMIC_MOBILITY_RE = Regex("""\b(cat[- ]?cow|lift\s+and\s+lower)\b""", RegexOption.IGNORE_CASE)
+    private val UNILATERAL_RE = Regex("""\b(each\s+(side|arm|leg|shoulder)|single[- ]?(arm|leg)|one[- ]?(arm|leg)|unilateral)\b""", RegexOption.IGNORE_CASE)
+    private val WEIGHT_EQUIPMENT_RE = Regex("""\b(dumbbells?|db|barbells?|bb|kettlebells?|kb|plates?|cables?|pulldowns?|machines?|weighted|landmine|ez[- ]?bar|trap\s+bar|\d+(?:[.,]\d+)?\s*kg)\b""", RegexOption.IGNORE_CASE)
+    private val NON_WEIGHT_PROP_RE = Regex("""\b(bands?|banded|foam\s+rollers?|rollers?|towels?|ropes?|balls?|dowels?|sticks?|trx|rings?|pull[- ]?ups?|chin[- ]?ups?|dead\s+hangs?|handles?|elliptical|rower|erg|bike|bar)\b""", RegexOption.IGNORE_CASE)
+    private val HORIZONTAL_EXERCISE_RE = Regex(
+        """\b(plank|cat[- ]?cow|push[- ]?ups?|bench\s+press|glute\s+bridge|hip\s+thrust|back\s+extension|hyperextension|prone|supine|lie\s+(?:flat|on|face)|lying|sleeper\s+stretch|foam\s+roller\s+extension|seated\s+cable\s+row|rowing|bird[- ]?dog|dead\s+bug|hollow\s+hold|mountain\s+climber|elliptical)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val STANDING_EXERCISE_RE = Regex(
+        """\b(stand(?:ing|s)?|upright|wall\s+angels?|wall\s+slides?|wall\s+sit|doorway|pull[- ]?ups?|chin[- ]?ups?|dead\s+hangs?|squats?|lunges?|split\s+squats?|overhead\s+press|ohp|shoulder\s+press|lateral\s+raises?|bicep\s+curls?|tricep\s+pushdowns?|face\s+pulls?|calf\s+raises?|pendulum\s+swings?|scapular\s+circles?|band\s+pull[- ]?aparts?|banded\s+external\s+rotations?|isometric\s+(?:external|internal)\s+rotation|isometric\s+abduction|cross[- ]?body\s+(?:posterior\s+)?shoulder\s+stretch|farmer'?s?\s+carry)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val SIDE_TO_WALL_RE = Regex(
+        """\b(?:(?:sideways|perpendicular)\s+(?:right\s+)?(?:next\s+)?to\s+(?:a\s+)?(?:flat\s+)?(?:gym\s+)?wall|shoulder\s+(?:right\s+)?(?:against|next\s+to)\s+(?:the\s+|a\s+)?(?:flat\s+)?(?:gym\s+)?wall)\b""",
+        RegexOption.IGNORE_CASE
+    )
 
     private fun parseExerciseContent(rawContent: String): ParsedRoutineExercise? {
         val cleaned = rawContent.trim()
@@ -1398,7 +1473,9 @@ object GeminiTextSync {
 
     private fun stripMarkdown(text: String): String {
         return text
+            .replace(ZERO_WIDTH_RE, "")
             .replace(MD_TIMESTAMP_LINK_RE, "")
+            .replace(BARE_TIMESTAMP_RE, "")
             .replace(MD_LINK_RE, "$1")
             .replace("**", "")
             .replace("__", "")

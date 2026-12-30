@@ -1,5 +1,6 @@
 package app.tolv.android.ui
 
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
@@ -63,11 +64,39 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 @Composable
+fun rememberMediaAspectRatio(mediaPath: String?): Float? {
+    var ratio by remember(mediaPath) { mutableStateOf<Float?>(null) }
+    LaunchedEffect(mediaPath) {
+        ratio = if (mediaPath.isNullOrBlank()) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                try {
+                    val file = File(mediaPath)
+                    if (!file.exists()) return@withContext null
+                    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(mediaPath, opts)
+                    if (opts.outWidth > 0 && opts.outHeight > 0) {
+                        opts.outWidth.toFloat() / opts.outHeight.toFloat()
+                    } else {
+                        null
+                    }
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+        }
+    }
+    return ratio
+}
+
+@Composable
 fun ExerciseMediaBox(
     mediaPath: String?,
     contentDescription: String,
     modifier: Modifier = Modifier,
     fitCenter: Boolean = false,
+    adaptiveAspect: Boolean = false,
     maxTargetPx: Int = 256,
     onClick: (() -> Unit)? = null
 ) {
@@ -120,6 +149,14 @@ fun ExerciseMediaBox(
     ) {
         val loaded = drawable
         if (loaded != null) {
+            val viewModifier = if (adaptiveAspect) {
+                val w = loaded.intrinsicWidth.takeIf { it > 0 } ?: 16
+                val h = loaded.intrinsicHeight.takeIf { it > 0 } ?: 9
+                val ratio = (w.toFloat() / h.toFloat()).coerceIn(0.45f, 2.2f)
+                Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = ratio < 1f)
+            } else {
+                Modifier.fillMaxSize()
+            }
             AndroidView(
                 factory = { ctx ->
                     ImageView(ctx).apply {
@@ -141,15 +178,27 @@ fun ExerciseMediaBox(
                     imgView.setImageDrawable(loaded)
                     (loaded as? AnimatedImageDrawable)?.start()
                 },
-                modifier = Modifier.fillMaxSize()
+                modifier = viewModifier
             )
         } else {
-            Icon(
-                imageVector = Icons.Default.FitnessCenter,
-                contentDescription = contentDescription,
-                tint = TextMuted,
-                modifier = Modifier.size(18.dp)
-            )
+            val placeholderModifier = if (adaptiveAspect) {
+                Modifier
+                    .fillMaxWidth()
+                    .height(160.dp)
+            } else {
+                Modifier
+            }
+            Box(
+                modifier = placeholderModifier,
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.FitnessCenter,
+                    contentDescription = contentDescription,
+                    tint = TextMuted,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
@@ -302,7 +351,9 @@ private class ExerciseVisualController(
 private fun ExerciseVisualControlsBlock(
     exerciseName: String,
     cuesForPrompt: String?,
-    controller: ExerciseVisualController
+    controller: ExerciseVisualController,
+    isTimed: Boolean? = null,
+    usesWeight: Boolean? = null
 ) {
     val context = LocalContext.current
 
@@ -312,10 +363,11 @@ private fun ExerciseVisualControlsBlock(
                 mediaPath = controller.mediaPath,
                 contentDescription = exerciseName,
                 fitCenter = true,
+                adaptiveAspect = true,
                 maxTargetPx = 1080,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 130.dp, max = 210.dp)
+                    .heightIn(max = 300.dp)
             )
             Row(
                 modifier = Modifier
@@ -492,7 +544,9 @@ private fun ExerciseVisualControlsBlock(
                 exerciseName = exerciseName.ifBlank { "Gym Exercise" },
                 cues = cuesForPrompt?.takeIf { it.isNotBlank() },
                 cameraAngle = controller.gifCameraAngle,
-                presenterSex = controller.gifPresenterSex
+                presenterSex = controller.gifPresenterSex,
+                isTimed = isTimed,
+                usesWeight = usesWeight
             )
             copyTextToClipboard(
                 context,
@@ -643,6 +697,8 @@ fun ExerciseMediaDialog(
     existingExercise: GymCustomExercise?,
     routineCues: String? = null,
     defaultPresenterSex: GifPresenterSex? = null,
+    isTimed: Boolean? = null,
+    usesWeight: Boolean? = null,
     onDismiss: () -> Unit,
     onSave: (existingId: Long?, name: String, mediaPath: String?, mediaMime: String?, notes: String?) -> Unit
 ) {
@@ -705,7 +761,9 @@ fun ExerciseMediaDialog(
                     ExerciseVisualControlsBlock(
                         exerciseName = exerciseName,
                         cuesForPrompt = effectiveCues,
-                        controller = controller
+                        controller = controller,
+                        isTimed = isTimed,
+                        usesWeight = usesWeight
                     )
                     ExerciseLibrarySearchBlock(controller = controller, limit = 8)
 
@@ -886,10 +944,11 @@ fun RoutineExerciseEditorDialog(
                                 mediaPath = controller.mediaPath,
                                 contentDescription = name.ifBlank { "Exercise visual" },
                                 fitCenter = true,
+                                adaptiveAspect = true,
                                 maxTargetPx = 1080,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 120.dp, max = 180.dp)
+                                    .heightIn(max = 280.dp)
                             )
                             FilledTonalButton(
                                 onClick = { openVisualPicker() },
@@ -1177,7 +1236,9 @@ fun RoutineExerciseEditorDialog(
                         ExerciseVisualControlsBlock(
                             exerciseName = name.trim(),
                             cuesForPrompt = notes.trim(),
-                            controller = controller
+                            controller = controller,
+                            isTimed = trackingMode.isTimed,
+                            usesWeight = trackingMode.usesWeight
                         )
                         ExerciseLibrarySearchBlock(controller = controller, limit = 8)
                     }
@@ -1455,7 +1516,7 @@ fun ExerciseMediaPreviewDialog(
             border = BorderStroke(1.dp, BorderColor),
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 620.dp)
+                .heightIn(max = 760.dp)
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -1487,10 +1548,11 @@ fun ExerciseMediaPreviewDialog(
                     mediaPath = mediaPath,
                     contentDescription = exerciseName,
                     fitCenter = true,
+                    adaptiveAspect = true,
                     maxTargetPx = 1080,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
+                        .heightIn(max = 480.dp)
                 )
 
                 if (!cues.isNullOrBlank()) {
@@ -1583,10 +1645,11 @@ fun AssignSharedMediaDialog(
                     mediaPath = mediaPath,
                     contentDescription = "Shared Exercise Visual",
                     fitCenter = true,
+                    adaptiveAspect = true,
                     maxTargetPx = 1080,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
+                        .heightIn(max = 320.dp)
                 )
 
                 OutlinedTextField(

@@ -63,6 +63,21 @@ import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+private data class LiveMediaPreviewRequest(
+    val exerciseName: String,
+    val mediaPath: String,
+    val cues: String?,
+    val isTimed: Boolean,
+    val usesWeight: Boolean
+)
+
+private data class LiveMediaEditRequest(
+    val exerciseName: String,
+    val routineCues: String?,
+    val isTimed: Boolean,
+    val usesWeight: Boolean
+)
+
 @Composable
 fun GymLiveWorkoutScreen(
     workout: GymWorkout,
@@ -102,8 +117,8 @@ fun GymLiveWorkoutScreen(
     var showFinishDialog by remember { mutableStateOf(false) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
     var showAddExerciseDialog by remember { mutableStateOf(false) }
-    var mediaPreviewRequest by remember { mutableStateOf<Triple<String, String, String?>?>(null) }
-    var mediaEditRequest by remember { mutableStateOf<Pair<String, String?>?>(null) }
+    var mediaPreviewRequest by remember { mutableStateOf<LiveMediaPreviewRequest?>(null) }
+    var mediaEditRequest by remember { mutableStateOf<LiveMediaEditRequest?>(null) }
     var historyExerciseName by remember { mutableStateOf<String?>(null) }
     var bulkWeightTarget by remember { mutableStateOf<GymWorkoutExercise?>(null) }
     var removeExerciseTarget by remember { mutableStateOf<GymWorkoutExercise?>(null) }
@@ -283,9 +298,9 @@ fun GymLiveWorkoutScreen(
                         onClickMedia = {
                             val mp = customEx?.mediaPath
                             if (!mp.isNullOrBlank()) {
-                                mediaPreviewRequest = Triple(exercise.name, mp, exercise.routineNote ?: customEx.notes)
+                                mediaPreviewRequest = LiveMediaPreviewRequest(exercise.name, mp, exercise.routineNote ?: customEx.notes, exercise.trackingMode.isTimed, exercise.trackingMode.usesWeight)
                             } else {
-                                mediaEditRequest = exercise.name to exercise.routineNote
+                                mediaEditRequest = LiveMediaEditRequest(exercise.name, exercise.routineNote, exercise.trackingMode.isTimed, exercise.trackingMode.usesWeight)
                             }
                         }
                     )
@@ -319,9 +334,9 @@ fun GymLiveWorkoutScreen(
                         onOpenMedia = {
                             val mp = customEx?.mediaPath
                             if (!mp.isNullOrBlank()) {
-                                mediaPreviewRequest = Triple(exercise.name, mp, exercise.routineNote ?: customEx.notes)
+                                mediaPreviewRequest = LiveMediaPreviewRequest(exercise.name, mp, exercise.routineNote ?: customEx.notes, exercise.trackingMode.isTimed, exercise.trackingMode.usesWeight)
                             } else {
-                                mediaEditRequest = exercise.name to exercise.routineNote
+                                mediaEditRequest = LiveMediaEditRequest(exercise.name, exercise.routineNote, exercise.trackingMode.isTimed, exercise.trackingMode.usesWeight)
                             }
                         },
                         onOpenHistory = { historyExerciseName = exercise.name },
@@ -682,26 +697,28 @@ fun GymLiveWorkoutScreen(
         )
     }
 
-    mediaPreviewRequest?.let { (exName, path, cues) ->
+    mediaPreviewRequest?.let { req ->
         ExerciseMediaPreviewDialog(
-            exerciseName = exName,
-            mediaPath = path,
-            cues = cues,
+            exerciseName = req.exerciseName,
+            mediaPath = req.mediaPath,
+            cues = req.cues,
             onEdit = {
                 mediaPreviewRequest = null
-                mediaEditRequest = exName to cues
+                mediaEditRequest = LiveMediaEditRequest(req.exerciseName, req.cues, req.isTimed, req.usesWeight)
             },
             onDismiss = { mediaPreviewRequest = null }
         )
     }
 
-    mediaEditRequest?.let { (exName, routineCues) ->
-        val existing = exerciseMediaByNormName[exName.trim().lowercase()]
+    mediaEditRequest?.let { req ->
+        val existing = exerciseMediaByNormName[req.exerciseName.trim().lowercase()]
         ExerciseMediaDialog(
-            exerciseName = exName,
+            exerciseName = req.exerciseName,
             existingExercise = existing,
-            routineCues = routineCues,
+            routineCues = req.routineCues,
             defaultPresenterSex = defaultPresenterSex,
+            isTimed = req.isTimed,
+            usesWeight = req.usesWeight,
             onDismiss = { mediaEditRequest = null },
             onSave = { existingId, name, mediaPath, mediaMime, notes ->
                 onSaveExerciseMedia(existingId, name, mediaPath, mediaMime, notes)
@@ -842,26 +859,36 @@ private fun LiveExerciseCard(
         exercise.targetDurationSec
     )
     val mediaPath = customExercise?.mediaPath
+    val hasMedia = !mediaPath.isNullOrBlank()
+    val mediaRatio = rememberMediaAspectRatio(mediaPath)
+    val isHorizontalMedia = hasMedia && mediaRatio != null && mediaRatio >= 1.15f
+    val isPortraitMedia = hasMedia && mediaRatio != null && mediaRatio < 0.85f
+    val effectiveNote = exercise.routineNote?.takeIf { it.isNotBlank() }
+        ?: customExercise?.notes?.takeIf { it.isNotBlank() }
 
     TolvCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = if (isPortraitMedia) Alignment.Top else Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 modifier = Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Top
+                verticalAlignment = if (isPortraitMedia) Alignment.Top else Alignment.CenterVertically
             ) {
+                val (thumbMod, targetPx) = when {
+                    isPortraitMedia -> Modifier.width(68.dp).height(116.dp) to 320
+                    isHorizontalMedia -> Modifier.width(68.dp).height(42.dp) to 256
+                    hasMedia -> Modifier.width(68.dp).height(68.dp) to 256
+                    else -> Modifier.width(68.dp).height(48.dp) to 256
+                }
                 ExerciseMediaBox(
                     mediaPath = mediaPath,
                     contentDescription = exercise.name,
-                    maxTargetPx = 256,
+                    maxTargetPx = targetPx,
                     onClick = onOpenMedia,
-                    modifier = Modifier
-                        .width(64.dp)
-                        .height(44.dp)
+                    modifier = thumbMod
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -883,18 +910,9 @@ private fun LiveExerciseCard(
                         color = AccentBlue,
                         fontWeight = FontWeight.SemiBold
                     )
-                    if (!exercise.routineNote.isNullOrBlank()) {
+                    if (isPortraitMedia && !effectiveNote.isNullOrBlank()) {
                         Text(
-                            text = exercise.routineNote,
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp,
-                            color = TextSub,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
-                    if (!customExercise?.notes.isNullOrBlank() && exercise.routineNote.isNullOrBlank()) {
-                        Text(
-                            text = customExercise?.notes ?: "",
+                            text = effectiveNote,
                             fontSize = 11.sp,
                             lineHeight = 16.sp,
                             color = TextSub,
@@ -954,6 +972,16 @@ private fun LiveExerciseCard(
                     )
                 }
             }
+        }
+
+        if (!isPortraitMedia && !effectiveNote.isNullOrBlank()) {
+            Text(
+                text = effectiveNote,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                color = TextSub,
+                modifier = Modifier.padding(top = 6.dp)
+            )
         }
 
         Spacer(modifier = Modifier.height(10.dp))

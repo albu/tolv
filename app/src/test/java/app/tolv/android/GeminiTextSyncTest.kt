@@ -577,6 +577,12 @@ class GeminiTextSyncTest {
         assertTrue(text.contains("- Push-Ups | 3x15 | bw"))
         assertTrue(text.contains("- Pull-Ups | 3x8 | bw"))
         assertTrue(text.contains("// Lat Pulldown | 3x10 | 60kg"))
+        assertTrue(text.contains("Cue rules"))
+        assertTrue(text.contains("Setup: commit to ONE fixed starting posture"))
+        assertTrue(text.contains("gym surface/equipment"))
+        assertTrue(text.contains("never home furniture like a table, chair, or bed"))
+        assertTrue(text.contains("Movement: write 1–2 plain visual sentences"))
+        assertTrue(text.contains("omit benefits or anatomy filler"))
     }
 
     @Test
@@ -863,6 +869,7 @@ class GeminiTextSyncTest {
         )
 
         val copyText = GeminiTextSync.buildRoutineEditCopyText(routine)
+        assertTrue(copyText.contains("never home furniture like a table, chair, or bed"))
         assertTrue(copyText.contains("=== ROUTINE: Full Body ==="))
         assertTrue(copyText.contains("- Push-Ups | 3x15 | bw | rest 60s"))
 
@@ -1193,26 +1200,194 @@ class GeminiTextSyncTest {
             cues = "6 kg kettlebell looped on forefoot, lift knee to 90 degrees without leaning back"
         )
         assertTrue(withCues.contains("Standing Hip Flexor March"))
-        assertTrue(withCues.contains("16:9"))
-        assertTrue(withCues.contains("headroom above the head"))
+        assertTrue(withCues.contains("vertical animated GIF (9:16)"))
+        assertTrue(withCues.contains("modern gym"))
         assertTrue(withCues.contains("6 kg kettlebell looped on forefoot"))
-        assertTrue(withCues.contains("only hold weights in the hands if the exercise calls for it"))
+        assertTrue(withCues.contains("Keep equipment exactly where described."))
+        assertTrue(withCues.indexOf("6 kg kettlebell looped on forefoot") < withCues.indexOf("Static tripod camera"))
+        assertTrue(withCues.contains("vertical 9:16 portrait shot filling the entire frame edge to edge"))
+        assertTrue(withCues.contains("headroom above head and floor space below feet"))
+        assertFalse(withCues.contains("Bare, empty hands."))
 
         val withoutCues = GeminiTextSync.buildExerciseGifPrompt("Copenhagen Side Plank", "   ")
         assertTrue(withoutCues.contains("Copenhagen Side Plank"))
-        assertTrue(withoutCues.contains("Textbook joint alignment"))
+        assertTrue(withoutCues.contains("widescreen animated GIF (16:9)"))
+        assertTrue(withoutCues.contains("wide horizontal 16:9 widescreen shot filling the entire frame edge to edge"))
+        assertTrue(withoutCues.contains("Standard textbook starting posture"))
+        assertTrue(withoutCues.contains("Bare, empty hands."))
+
+        val forbidden = listOf("dumbbell", "barbell", "diameter", "arrow", "motion line", "prop")
+
+        val bandedPrompt = GeminiTextSync.buildExerciseGifPrompt(
+            exerciseName = "Banded External Rotations",
+            cues = "Stand sideways to light band anchored on rack upright at elbow height, rolled towel under elbow",
+            usesWeight = false
+        )
+        assertTrue(bandedPrompt.contains("vertical animated GIF (9:16)"))
+        assertFalse(bandedPrompt.contains("Bare, empty hands."))
+        forbidden.forEach { assertFalse("Should not contain '$it'", bandedPrompt.contains(it, ignoreCase = true)) }
+
+        val ellipticalPrompt = GeminiTextSync.buildExerciseGifPrompt(
+            exerciseName = "Elliptical Trainer",
+            cues = "Stand upright holding moving handles at an easy steady pace",
+            isTimed = true,
+            usesWeight = false
+        )
+        assertTrue(ellipticalPrompt.contains("widescreen animated GIF (16:9)"))
+        assertFalse(ellipticalPrompt.contains("Bare, empty hands."))
+        forbidden.forEach { assertFalse("Should not contain '$it'", ellipticalPrompt.contains(it, ignoreCase = true)) }
+
+        val pendulumEmptyHands = GeminiTextSync.buildExerciseGifPrompt(
+            exerciseName = "Pendulum Swings",
+            cues = "Stand beside an incline weight bench with non-working hand braced on the backrest; let the working arm hang straight down and swing smoothly in continuous circles",
+            isTimed = true,
+            usesWeight = false
+        )
+        assertTrue(pendulumEmptyHands.contains("vertical animated GIF (9:16)"))
+        assertTrue(pendulumEmptyHands.contains("Bare, empty hands."))
+        forbidden.forEach { assertFalse("Should not contain '$it'", pendulumEmptyHands.contains(it, ignoreCase = true)) }
+
+        val benchPrompt = GeminiTextSync.buildExerciseGifPrompt(
+            exerciseName = "Barbell Bench Press",
+            cues = "Lie flat on bench with feet planted, lower bar to mid-chest and press up"
+        )
+        assertTrue(benchPrompt.contains("widescreen animated GIF (16:9)"))
+
+        val unclearPrompt = GeminiTextSync.buildExerciseGifPrompt("Custom Drill")
+        assertTrue(unclearPrompt.contains("widescreen animated GIF (16:9)"))
+        assertTrue(unclearPrompt.contains("wide horizontal 16:9 widescreen shot filling the entire frame edge to edge"))
 
         val stretchPrompt = GeminiTextSync.buildExerciseGifPrompt(
-            exerciseName = "Sleeper Stretch",
-            cues = "[[02:31](https://www.youtube.com/watch?v=example&t=151)] Lie on side with elbow bent at 90°, press forearm gently toward floor"
+            exerciseName = "Doorway Pec Stretch (Low)",
+            cues = "[[02:31](https://www.youtube.com/watch?v=example&t=151)] Stand inside doorway with forearms below shoulder height, step gently forward, each side",
+            isTimed = true
         )
-        assertTrue(!stretchPrompt.contains("https://"))
-        assertTrue(!stretchPrompt.contains("02:31"))
-        assertTrue(stretchPrompt.contains("Lie on side with elbow bent at 90°"))
-        assertTrue(stretchPrompt.contains("target stretch or isometric hold"))
+        assertTrue(stretchPrompt.contains("vertical animated GIF (9:16)"))
+        assertFalse(stretchPrompt.contains("https://"))
+        assertFalse(stretchPrompt.contains("02:31"))
+        assertTrue(stretchPrompt.contains("Stand inside doorway with forearms below shoulder height"))
+        assertTrue(stretchPrompt.contains("Ease smoothly into the stretch"))
+        assertTrue(stretchPrompt.contains("Demonstrate one side clearly."))
 
-        val dynamicPrompt = GeminiTextSync.buildExerciseGifPrompt("Barbell Bench Press", "Pause 1s on chest")
-        assertTrue(dynamicPrompt.contains("peak contraction"))
+        val dynamicPrompt = GeminiTextSync.buildExerciseGifPrompt(
+            exerciseName = "Single-Arm Band External Rotation",
+            cues = "Stand side-on with towel tucked under elbow, rotate forearm outward"
+        )
+        assertTrue(dynamicPrompt.contains("Perform 1 slow, controlled full repetition"))
+        assertTrue(dynamicPrompt.contains("Demonstrate one side clearly."))
+    }
+
+    @Test
+    fun buildExerciseGifPrompt_handlesIsometricCircularAndDynamicMobilityModes() {
+        val forbidden = listOf("dumbbell", "barbell", "diameter", "arrow", "motion line", "prop")
+
+        val isoPrompt = GeminiTextSync.buildExerciseGifPrompt(
+            exerciseName = "Isometric External Rotation",
+            cues = "[03:10] Stand next to a wall with elbow tucked at 90 degrees, press back of hand into wall with no movement",
+            isTimed = true
+        )
+        assertTrue(isoPrompt.contains("vertical animated GIF (9:16)"))
+        assertFalse(isoPrompt.contains("03:10"))
+        assertTrue(isoPrompt.contains("Hold this exact position steadily for 3 seconds"))
+        assertTrue(isoPrompt.contains("Bare, empty hands."))
+        forbidden.forEach { assertFalse("Should not contain '$it'", isoPrompt.contains(it, ignoreCase = true)) }
+
+        val retractionHold = GeminiTextSync.buildExerciseGifPrompt(
+            exerciseName = "Scapular Retraction Holds",
+            cues = "Stand tall with arms at sides, gently pull shoulder blades back and down",
+            isTimed = true
+        )
+        assertTrue(retractionHold.contains("Hold this exact position steadily for 3 seconds"))
+
+        val circlePrompt = GeminiTextSync.buildExerciseGifPrompt(
+            exerciseName = "\u200BScapular Circles",
+            cues = "Stand with arms relaxed at sides, roll shoulder blades slowly up, back, and down",
+            isTimed = false
+        )
+        assertFalse(circlePrompt.contains("\u200B"))
+        assertTrue(circlePrompt.contains("Keep the motion smooth and continuous for 2 full loops"))
+        assertTrue(circlePrompt.contains("Bare, empty hands."))
+        forbidden.forEach { assertFalse("Should not contain '$it'", circlePrompt.contains(it, ignoreCase = true)) }
+
+        val pendulumPrompt = GeminiTextSync.buildExerciseGifPrompt(
+            exerciseName = "Pendulum Swings",
+            cues = "Lean forward supporting good hand on flat weight bench, let sore arm hang relaxed in gentle circles",
+            isTimed = true
+        )
+        assertTrue(pendulumPrompt.contains("Keep the motion smooth and continuous for 2 full loops"))
+        forbidden.forEach { assertFalse("Should not contain '$it'", pendulumPrompt.contains(it, ignoreCase = true)) }
+
+        val catCowTimedNull = GeminiTextSync.buildExerciseGifPrompt(
+            exerciseName = "Cat-Cow Stretch",
+            cues = "On all fours, round upper back toward ceiling then drop belly and lift chest"
+        )
+        assertTrue(catCowTimedNull.contains("widescreen animated GIF (16:9)"))
+        assertTrue(catCowTimedNull.contains("Perform 1 slow, controlled full repetition"))
+        assertFalse(catCowTimedNull.contains("Ease smoothly into the stretch"))
+
+        val catCowReps = GeminiTextSync.buildExerciseGifPrompt(
+            exerciseName = "Cat-Cow Stretch",
+            cues = "On all fours, round upper back toward ceiling then drop belly and lift chest",
+            isTimed = false
+        )
+        assertTrue(catCowReps.contains("Perform 1 slow, controlled full repetition"))
+        assertFalse(catCowReps.contains("Ease smoothly into the stretch"))
+    }
+
+    @Test
+    fun parseRoutinesText_stripsZeroWidthSpacesAndBareTimestamps() {
+        val raw = """
+            === ROUTINE: Shoulder Mobility ===
+            - ${'\u200B'}Sleeper Stretch | 2x30s | [02:31] Lie on side with elbow bent at 90°, press forearm down, each side
+            - ${'\u200B'}Arm Circles | 2x15 | bw | [01:38] Stand tall with arms at shoulder height, draw small controlled circles
+        """.trimIndent()
+        val parsed = GeminiTextSync.parseRoutinesText(raw)
+        assertEquals(1, parsed.size)
+        assertEquals("Sleeper Stretch", parsed[0].exercises[0].name)
+        assertEquals("Lie on side with elbow bent at 90°, press forearm down, each side", parsed[0].exercises[0].notes)
+        assertEquals("Arm Circles", parsed[0].exercises[1].name)
+        assertEquals("Stand tall with arms at shoulder height, draw small controlled circles", parsed[0].exercises[1].notes)
+    }
+
+    @Test
+    fun parseRoutinesText_mergesHardWrappedMultiLineDescriptionsAndRotations() {
+        val raw = """
+            === ROUTINE: Shoulder strength and rehab ===
+            - Pendulum Swings | 2x45s | Stand beside a waist-high incline weight bench with your non-working hand braced on the backrest
+            and torso hinged forward at the hips; let the working arm hang straight down completely relaxed and swing smoothly in continuous circles, each side.
+            - Isometric External Rotation | 3x30s | Stand sideways next to a flat gym wall with your working arm closest to the wall, elbow bent
+            90 degrees and tucked tightly to your ribs, palm facing inward; press the back of your wrist gently outward against the wall, each side.
+            - Doorway Pec Stretch (Low) | 2x30s | Stand centered between two vertical power rack uprights with elbows bent 90 degrees and forearms below chest height
+            // Band Pull-Aparts (Low) | 2x12 | bw | Stand tall holding a light band slightly below chest height with palms down; pull both hands outward to your sides.
+
+            Let me know if you'd like to adjust the sets!
+        """.trimIndent()
+
+        val parsed = GeminiTextSync.parseRoutinesText(raw)
+        assertEquals(1, parsed.size)
+        val exs = parsed[0].exercises
+        assertEquals(3, exs.size)
+
+        assertEquals("Pendulum Swings", exs[0].name)
+        assertEquals(
+            "Stand beside a waist-high incline weight bench with your non-working hand braced on the backrest and torso hinged forward at the hips; let the working arm hang straight down completely relaxed and swing smoothly in continuous circles, each side.",
+            exs[0].notes
+        )
+
+        assertEquals("Isometric External Rotation", exs[1].name)
+        assertEquals(
+            "Stand sideways next to a flat gym wall with your working arm closest to the wall, elbow bent 90 degrees and tucked tightly to your ribs, palm facing inward; press the back of your wrist gently outward against the wall, each side.",
+            exs[1].notes
+        )
+
+        assertEquals("Doorway Pec Stretch (Low)", exs[2].name)
+        assertEquals(1, exs[2].alternatives.size)
+        assertEquals("Band Pull-Aparts (Low)", exs[2].alternatives[0].name)
+        assertEquals(
+            "Stand tall holding a light band slightly below chest height with palms down; pull both hands outward to your sides.",
+            exs[2].alternatives[0].notes
+        )
+        assertFalse(exs[2].alternatives[0].notes.orEmpty().contains("Let me know"))
     }
 
     @Test
@@ -1258,23 +1433,57 @@ class GeminiTextSyncTest {
     @Test
     fun buildExerciseGifPrompt_appliesOptionalCameraAngleAndPresenterSex() {
         val defaultPrompt = GeminiTextSync.buildExerciseGifPrompt("Goblet Squat")
-        assertTrue(defaultPrompt.contains("an athletic person performing: Goblet Squat"))
-        assertTrue(defaultPrompt.contains("best side or 3/4 view"))
+        assertTrue(defaultPrompt.contains("an athletic person"))
+        assertTrue(defaultPrompt.contains("side or 3/4 view"))
 
         val sideMalePrompt = GeminiTextSync.buildExerciseGifPrompt(
             exerciseName = "Romanian Deadlift",
             cameraAngle = GifCameraAngle.SIDE,
             presenterSex = GifPresenterSex.MALE
         )
-        assertTrue(sideMalePrompt.contains("an athletic man performing: Romanian Deadlift"))
-        assertTrue(sideMalePrompt.contains("side-profile camera angle"))
+        assertTrue(sideMalePrompt.contains("an athletic man"))
+        assertTrue(sideMalePrompt.contains("90-degree side view"))
 
         val frontFemalePrompt = GeminiTextSync.buildExerciseGifPrompt(
             exerciseName = "Lat Pulldown",
             cameraAngle = GifCameraAngle.FRONT,
             presenterSex = GifPresenterSex.FEMALE
         )
-        assertTrue(frontFemalePrompt.contains("an athletic woman performing: Lat Pulldown"))
-        assertTrue(frontFemalePrompt.contains("front-facing camera angle"))
+        assertTrue(frontFemalePrompt.contains("an athletic woman"))
+        assertTrue(frontFemalePrompt.contains("straight-on front view"))
+    }
+
+    @Test
+    fun buildExerciseGifPrompt_defaultsSideToWallDrillsToFrontThreeQuarterView() {
+        val perpendicularCue = "Stand perpendicular to a flat gym wall with your right shoulder right against the wall and chest facing forward, right elbow bent 90 degrees and tucked tightly to your ribs, forearm pointing straight ahead with the back of your wrist touching the wall; press the back of your wrist gently outward into the wall at light effort with zero arm movement, each side."
+        val defaultPerpendicular = GeminiTextSync.buildExerciseGifPrompt(
+            exerciseName = "Isometric External Rotation",
+            cues = perpendicularCue,
+            isTimed = true
+        )
+        assertTrue(defaultPerpendicular.contains("front 3/4 view"))
+        assertTrue(defaultPerpendicular.contains("Demonstrate one side clearly."))
+        assertTrue(defaultPerpendicular.contains("vertical 9:16 portrait shot"))
+
+        val defaultSideways = GeminiTextSync.buildExerciseGifPrompt(
+            exerciseName = "Isometric Abduction",
+            cues = "Stand sideways right next to a flat gym wall with your working arm closest to the wall hanging straight down, each side."
+        )
+        assertTrue(defaultSideways.contains("front 3/4 view"))
+        assertTrue(defaultSideways.contains("Demonstrate one side clearly."))
+
+        val explicitSide = GeminiTextSync.buildExerciseGifPrompt(
+            exerciseName = "Isometric External Rotation",
+            cues = perpendicularCue,
+            cameraAngle = GifCameraAngle.SIDE
+        )
+        assertTrue(explicitSide.contains("90-degree side view"))
+
+        val explicitFront = GeminiTextSync.buildExerciseGifPrompt(
+            exerciseName = "Isometric External Rotation",
+            cues = perpendicularCue,
+            cameraAngle = GifCameraAngle.FRONT
+        )
+        assertTrue(explicitFront.contains("straight-on front view"))
     }
 }
