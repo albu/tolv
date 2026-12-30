@@ -1286,18 +1286,37 @@ class GeminiTextSyncTest {
             cues = "[03:10] Stand next to a wall with elbow tucked at 90 degrees, press back of hand into wall with no movement",
             isTimed = true
         )
-        assertTrue(isoPrompt.contains("vertical animated GIF (9:16)"))
+        assertTrue(isoPrompt.contains("Realistic vertical photograph (9:16)"))
         assertFalse(isoPrompt.contains("03:10"))
-        assertTrue(isoPrompt.contains("Hold this exact position steadily for 3 seconds"))
+        assertTrue(isoPrompt.contains("Show this exact posture clearly in a single crisp still pose."))
+        assertTrue(isoPrompt.contains("Vertical 9:16 portrait photograph filling the entire frame edge to edge"))
         assertTrue(isoPrompt.contains("Bare, empty hands."))
         forbidden.forEach { assertFalse("Should not contain '$it'", isoPrompt.contains(it, ignoreCase = true)) }
+
+        val isoGifOverride = GeminiTextSync.buildExerciseGifPrompt(
+            exerciseName = "Isometric External Rotation",
+            cues = "[03:10] Stand next to a wall with elbow tucked at 90 degrees, press back of hand into wall with no movement",
+            isTimed = true,
+            mediaFormat = VisualMediaFormat.GIF
+        )
+        assertTrue(isoGifOverride.contains("vertical animated GIF (9:16)"))
+        assertTrue(isoGifOverride.contains("Hold this exact position steadily for 3 seconds"))
 
         val retractionHold = GeminiTextSync.buildExerciseGifPrompt(
             exerciseName = "Scapular Retraction Holds",
             cues = "Stand tall with arms at sides, gently pull shoulder blades back and down",
             isTimed = true
         )
-        assertTrue(retractionHold.contains("Hold this exact position steadily for 3 seconds"))
+        assertTrue(retractionHold.contains("Realistic vertical photograph (9:16)"))
+        assertTrue(retractionHold.contains("Show this exact posture clearly in a single crisp still pose."))
+
+        val benchPhotoOverride = GeminiTextSync.buildExerciseGifPrompt(
+            exerciseName = "Barbell Bench Press",
+            cues = "Lie flat on bench with feet planted, lower bar to mid-chest",
+            mediaFormat = VisualMediaFormat.PHOTO
+        )
+        assertTrue(benchPhotoOverride.contains("Realistic widescreen photograph (16:9)"))
+        assertTrue(benchPhotoOverride.contains("Wide horizontal 16:9 photograph filling the entire frame edge to edge"))
 
         val circlePrompt = GeminiTextSync.buildExerciseGifPrompt(
             exerciseName = "\u200BScapular Circles",
@@ -1463,7 +1482,8 @@ class GeminiTextSyncTest {
         )
         assertTrue(defaultPerpendicular.contains("front 3/4 view"))
         assertTrue(defaultPerpendicular.contains("Demonstrate one side clearly."))
-        assertTrue(defaultPerpendicular.contains("vertical 9:16 portrait shot"))
+        assertTrue(defaultPerpendicular.contains("Realistic vertical photograph (9:16)"))
+        assertTrue(defaultPerpendicular.contains("Vertical 9:16 portrait photograph filling the entire frame edge to edge"))
 
         val defaultSideways = GeminiTextSync.buildExerciseGifPrompt(
             exerciseName = "Isometric Abduction",
@@ -1485,5 +1505,23 @@ class GeminiTextSyncTest {
             cameraAngle = GifCameraAngle.FRONT
         )
         assertTrue(explicitFront.contains("straight-on front view"))
+    }
+
+    @Test
+    fun recommendVisualMediaFormat_selectsPhotoForIsometricsAndGifForMotion() {
+        assertEquals(VisualMediaFormat.PHOTO, GeminiTextSync.recommendVisualMediaFormat("Isometric External Rotation"))
+        assertEquals(VisualMediaFormat.PHOTO, GeminiTextSync.recommendVisualMediaFormat("Isometric Abduction"))
+        assertEquals(VisualMediaFormat.PHOTO, GeminiTextSync.recommendVisualMediaFormat("Isometric Internal Rotation"))
+        assertEquals(VisualMediaFormat.PHOTO, GeminiTextSync.recommendVisualMediaFormat("Scapular Retraction Holds"))
+        assertEquals(VisualMediaFormat.PHOTO, GeminiTextSync.recommendVisualMediaFormat("Wall Sit"))
+        assertEquals(
+            VisualMediaFormat.PHOTO,
+            GeminiTextSync.recommendVisualMediaFormat("Shoulder Hold", "Hold steady with zero arm movement")
+        )
+
+        assertEquals(VisualMediaFormat.GIF, GeminiTextSync.recommendVisualMediaFormat("Pendulum Swings"))
+        assertEquals(VisualMediaFormat.GIF, GeminiTextSync.recommendVisualMediaFormat("Cat-Cow Stretch"))
+        assertEquals(VisualMediaFormat.GIF, GeminiTextSync.recommendVisualMediaFormat("Copenhagen Side Plank"))
+        assertEquals(VisualMediaFormat.GIF, GeminiTextSync.recommendVisualMediaFormat("Band Pull-Aparts (Low)"))
     }
 }

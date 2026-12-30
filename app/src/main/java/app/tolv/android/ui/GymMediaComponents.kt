@@ -52,6 +52,7 @@ import app.tolv.android.GymCustomExercise
 import app.tolv.android.GymExerciseMediaHelper
 import app.tolv.android.GymWorkout
 import app.tolv.android.RoutineExerciseOption
+import app.tolv.android.VisualMediaFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -306,6 +307,7 @@ private class ExerciseVisualController(
     var downloadingEntryId by mutableStateOf<String?>(null)
     var gifCameraAngle by mutableStateOf<GifCameraAngle?>(null)
     var gifPresenterSex by mutableStateOf(initialPresenterSex)
+    var mediaFormatOverride by mutableStateOf<VisualMediaFormat?>(null)
 
     var launchGallery: () -> Unit = {}
     var onSelectLibraryPose: (ExerciseImageLibrary.LibraryExercise, Int) -> Unit = { _, _ -> }
@@ -538,34 +540,63 @@ private fun ExerciseVisualControlsBlock(
         )
     }
 
-    FilledTonalButton(
-        onClick = {
-            val prompt = GeminiTextSync.buildExerciseGifPrompt(
-                exerciseName = exerciseName.ifBlank { "Gym Exercise" },
-                cues = cuesForPrompt?.takeIf { it.isNotBlank() },
-                cameraAngle = controller.gifCameraAngle,
-                presenterSex = controller.gifPresenterSex,
-                isTimed = isTimed,
-                usesWeight = usesWeight
-            )
-            copyTextToClipboard(
-                context,
-                "Exercise GIF Prompt",
-                prompt,
-                "GIF prompt copied for Gemini"
-            )
-        },
-        colors = ButtonDefaults.filledTonalButtonColors(
-            containerColor = AccentBlueSubtle,
-            contentColor = AccentBlue
-        ),
-        shape = RoundedCornerShape(10.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-        modifier = Modifier.fillMaxWidth()
+    val recommendedFormat = GeminiTextSync.recommendVisualMediaFormat(exerciseName, cuesForPrompt)
+    val effectiveFormat = controller.mediaFormatOverride ?: recommendedFormat
+    val isPhoto = effectiveFormat == VisualMediaFormat.PHOTO
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text("Copy GIF Prompt", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        GifPromptOptionPill(
+            label = "GIF",
+            selected = !isPhoto,
+            onClick = { controller.mediaFormatOverride = VisualMediaFormat.GIF },
+            modifier = Modifier.width(46.dp)
+        )
+        GifPromptOptionPill(
+            label = "Photo",
+            selected = isPhoto,
+            onClick = { controller.mediaFormatOverride = VisualMediaFormat.PHOTO },
+            modifier = Modifier.width(56.dp)
+        )
+        FilledTonalButton(
+            onClick = {
+                val prompt = GeminiTextSync.buildExerciseGifPrompt(
+                    exerciseName = exerciseName.ifBlank { "Gym Exercise" },
+                    cues = cuesForPrompt?.takeIf { it.isNotBlank() },
+                    cameraAngle = controller.gifCameraAngle,
+                    presenterSex = controller.gifPresenterSex,
+                    isTimed = isTimed,
+                    usesWeight = usesWeight,
+                    mediaFormat = effectiveFormat
+                )
+                copyTextToClipboard(
+                    context,
+                    if (isPhoto) "Exercise Photo Prompt" else "Exercise GIF Prompt",
+                    prompt,
+                    if (isPhoto) "Photo prompt copied for Gemini" else "GIF prompt copied for Gemini"
+                )
+            },
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = AccentBlueSubtle,
+                contentColor = AccentBlue
+            ),
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (isPhoto) "Copy Photo Prompt" else "Copy GIF Prompt",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }
 

@@ -12,6 +12,8 @@ enum class GifCameraAngle { SIDE, FRONT }
 
 enum class GifPresenterSex { MALE, FEMALE }
 
+enum class VisualMediaFormat { GIF, PHOTO }
+
 object GeminiTextSync {
 
     val FORMAT_TEMPLATE = """
@@ -249,13 +251,28 @@ object GeminiTextSync {
         append("Format: plain text only (no markdown tables, no pipes inside cues, omit rest intervals); keep === ROUTINE: ... === when updating an existing routine.")
     }.trim()
 
+    fun recommendVisualMediaFormat(exerciseName: String, cues: String? = null): VisualMediaFormat {
+        val cleanName = stripMarkdown(exerciseName).ifEmpty { "Gym Exercise" }
+        val cleanCues = cues
+            ?.let { stripMarkdown(it) }
+            ?.replace(BARE_URL_RE, "")
+            ?.replace(MULTI_SPACE_RE, " ")
+            ?.trim()
+            .orEmpty()
+        val combined = "$cleanName $cleanCues"
+        val isDynamicMobility = DYNAMIC_MOBILITY_RE.containsMatchIn(combined)
+        val isIsometric = ISOMETRIC_RE.containsMatchIn(combined) && !isDynamicMobility
+        return if (isIsometric) VisualMediaFormat.PHOTO else VisualMediaFormat.GIF
+    }
+
     fun buildExerciseGifPrompt(
         exerciseName: String,
         cues: String? = null,
         cameraAngle: GifCameraAngle? = null,
         presenterSex: GifPresenterSex? = null,
         isTimed: Boolean? = null,
-        usesWeight: Boolean? = null
+        usesWeight: Boolean? = null,
+        mediaFormat: VisualMediaFormat? = null
     ): String = buildString {
         val cleanName = stripMarkdown(exerciseName).ifEmpty { "Gym Exercise" }
         val cleanCues = cues
@@ -267,6 +284,7 @@ object GeminiTextSync {
         val combined = "$cleanName ${cleanCues.orEmpty()}"
         val isDynamicMobility = DYNAMIC_MOBILITY_RE.containsMatchIn(combined)
         val isIsometric = ISOMETRIC_RE.containsMatchIn(combined) && !isDynamicMobility
+        val resolvedFormat = mediaFormat ?: if (isIsometric) VisualMediaFormat.PHOTO else VisualMediaFormat.GIF
         val isCircular = CIRCULAR_RE.containsMatchIn(combined)
         val isStaticHold = (isTimed != false) && STRETCH_OR_HOLD_RE.containsMatchIn(combined) && !isDynamicMobility
         val isUnilateral = UNILATERAL_RE.containsMatchIn(combined)
@@ -286,7 +304,13 @@ object GeminiTextSync {
             null -> if (isSideToWall) "front 3/4 view" else "side or 3/4 view"
         }
 
-        if (isVertical) {
+        if (resolvedFormat == VisualMediaFormat.PHOTO) {
+            if (isVertical) {
+                appendLine("Realistic vertical photograph (9:16) of $presenterSubject in dark athletic wear in a modern gym demonstrating $cleanName.")
+            } else {
+                appendLine("Realistic widescreen photograph (16:9) of $presenterSubject in dark athletic wear in a modern gym demonstrating $cleanName.")
+            }
+        } else if (isVertical) {
             appendLine("Seamless 3-second looping vertical animated GIF (9:16) of $presenterSubject in dark athletic wear in a modern gym demonstrating $cleanName.")
         } else {
             appendLine("Seamless 3-second looping widescreen animated GIF (16:9) of $presenterSubject in dark athletic wear in a modern gym demonstrating $cleanName.")
@@ -306,16 +330,25 @@ object GeminiTextSync {
         appendLine(cueSentence)
         appendLine()
         val unilateralHint = if (isUnilateral) " Demonstrate one side clearly." else ""
-        when {
-            isIsometric -> appendLine("Hold this exact position steadily for 3 seconds with calm breathing.$unilateralHint")
-            isCircular -> appendLine("Keep the motion smooth and continuous for 2 full loops back to the start.$unilateralHint")
-            isStaticHold -> appendLine("Ease smoothly into the stretch, pause briefly, and return gently to the start for a seamless loop.$unilateralHint")
-            else -> appendLine("Perform 1 slow, controlled full repetition and return smoothly to the starting position for a seamless loop.$unilateralHint")
-        }
-        if (isVertical) {
-            append("Static tripod camera, vertical 9:16 portrait shot filling the entire frame edge to edge, full-body $cameraView with headroom above head and floor space below feet, continuous modern gym background, natural gym lighting, realistic footage, no text.")
+        if (resolvedFormat == VisualMediaFormat.PHOTO) {
+            appendLine("Show this exact posture clearly in a single crisp still pose.$unilateralHint")
+            if (isVertical) {
+                append("Vertical 9:16 portrait photograph filling the entire frame edge to edge, full-body $cameraView with headroom above head and floor space below feet, continuous modern gym background, natural gym lighting, sharp focus, realistic DSLR photo, no text.")
+            } else {
+                append("Wide horizontal 16:9 photograph filling the entire frame edge to edge, full-body $cameraView with headroom above head and floor space below feet, continuous modern gym background across the full width, natural gym lighting, sharp focus, realistic DSLR photo, no text.")
+            }
         } else {
-            append("Static tripod camera, wide horizontal 16:9 widescreen shot filling the entire frame edge to edge, full-body $cameraView with headroom above head and floor space below feet, continuous modern gym background across the full width, natural gym lighting, realistic footage, no text.")
+            when {
+                isIsometric -> appendLine("Hold this exact position steadily for 3 seconds with calm breathing.$unilateralHint")
+                isCircular -> appendLine("Keep the motion smooth and continuous for 2 full loops back to the start.$unilateralHint")
+                isStaticHold -> appendLine("Ease smoothly into the stretch, pause briefly, and return gently to the start for a seamless loop.$unilateralHint")
+                else -> appendLine("Perform 1 slow, controlled full repetition and return smoothly to the starting position for a seamless loop.$unilateralHint")
+            }
+            if (isVertical) {
+                append("Static tripod camera, vertical 9:16 portrait shot filling the entire frame edge to edge, full-body $cameraView with headroom above head and floor space below feet, continuous modern gym background, natural gym lighting, realistic footage, no text.")
+            } else {
+                append("Static tripod camera, wide horizontal 16:9 widescreen shot filling the entire frame edge to edge, full-body $cameraView with headroom above head and floor space below feet, continuous modern gym background across the full width, natural gym lighting, realistic footage, no text.")
+            }
         }
     }.trim()
 
@@ -1097,7 +1130,10 @@ object GeminiTextSync {
     private val BARE_URL_RE = Regex("""https?://\S+""")
     private val MULTI_SPACE_RE = Regex("""\s{2,}""")
     private val STRETCH_OR_HOLD_RE = Regex("""\b(stretch|hold|dead\s+hang|isometric|static)\b""", RegexOption.IGNORE_CASE)
-    private val ISOMETRIC_RE = Regex("""\b(isometric|no\s+movement|retraction\s+holds?)\b""", RegexOption.IGNORE_CASE)
+    private val ISOMETRIC_RE = Regex(
+        """\b(isometric|(?:no|zero)\s+(?:\w+\s+)?movement|retraction\s+holds?|wall\s+sit)\b""",
+        RegexOption.IGNORE_CASE
+    )
     private val CIRCULAR_RE = Regex("""\b(circles?|pendulum\s+swings?)\b""", RegexOption.IGNORE_CASE)
     private val DYNAMIC_MOBILITY_RE = Regex("""\b(cat[- ]?cow|lift\s+and\s+lower)\b""", RegexOption.IGNORE_CASE)
     private val UNILATERAL_RE = Regex("""\b(each\s+(side|arm|leg|shoulder)|single[- ]?(arm|leg)|one[- ]?(arm|leg)|unilateral)\b""", RegexOption.IGNORE_CASE)
